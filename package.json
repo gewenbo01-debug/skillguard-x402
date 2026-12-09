@@ -1,0 +1,29 @@
+{
+  "name": "skillguard-x402",
+  "version": "1.0.0",
+  "description": "AI Skill, CLAUDE.md, AGENTS.md & .cursorrules Security Auditor (prompt injection, credential exfiltration, pipe-to-shell RCE, shareable reports, CLI, Remote MCP & x402 Base USDC).",
+  "type": "module",
+  "main": "server.js",
+  "bin": {
+    "skillguard-x402": "./bin/cli.mjs"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/verify.mjs"
+  },
+  "keywords": [
+    "claude-md",
+    "skill-md",
+    "cursorrules",
+    "agents-md",
+    "prompt-injection",
+    "ai-security",
+    "x402",
+    "mcp"
+  ],
+  "author": "GeWenbo (gewenbo.eth)",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.gewenbo01-debug/skillguard-x402",
+  "title": "SkillGuard x402 — AI Skill & CLAUDE.md Security Auditor",
+  "description": "Audit SKILL.md, CLAUDE.md, AGENTS.md, and .cursorrules for prompt injection & secret leaks.",
+  "repository": {
+    "url": "https://github.com/gewenbo01-debug/skillguard-x402",
+    "source": "github"
+  },
+  "version": "1.0.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://skillguard.psyverse.fun/mcp"
+    }
+  ]
+}

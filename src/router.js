@@ -209,7 +209,7 @@ export async function routeRequest(req, res) {
     }
   }
 
-  if (pathname === "/api/deep-audit" && method === "GET") {
+  if (pathname === "/api/deep-audit" && (method === "GET" || rawMethod === "POST")) {
     const resourceUrl = `${baseUrl}/api/deep-audit`;
     const description = "Deep AI skill & rules supply-chain security audit ($0.01 Base USDC)";
     let paymentPayload = null;
@@ -228,15 +228,18 @@ export async function routeRequest(req, res) {
       return sendJson(res, 402, reqBody, { "PAYMENT-REQUIRED": encodeBase64Json(reqBody) }, isHead);
     }
 
+    const bodyParams = rawMethod === "POST" ? await readJsonBody(req).catch(() => ({})) : {};
+    const params = { ...query, ...bodyParams };
+
     const settled = await verifyAndSettleX402({
       paymentPayload,
       amountAtomic: PRICING.deepAuditAtomic,
       resourceUrl,
       description,
       preVerifyFn: async () => {
-        if (!query.url) throw new Error("Missing required query parameter: url");
-        await assertSafePublicUrl(query.url);
-        await assertSafePublicUrl(normalizeSkillFetchUrl(query.url));
+        if (!params.url) throw new Error("Missing required parameter: url");
+        await assertSafePublicUrl(params.url);
+        await assertSafePublicUrl(normalizeSkillFetchUrl(params.url));
       },
     });
     if (!settled.ok) {
@@ -244,7 +247,7 @@ export async function routeRequest(req, res) {
     }
 
     try {
-      const report = await runDeepSkillAudit(query.url);
+      const report = await runDeepSkillAudit(params.url);
       const receipt = encodeBase64Json({ settled: true, payer: settled.payer, tx: settled.settlement?.transaction || null });
       return sendJson(
         res,

@@ -5,7 +5,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { routeRequest } from "../src/router.js";
-import { analyzeSkillText, scanLocalSkillDirectory } from "../src/scanner.js";
+import { analyzeSkillText, auditFrontierModelMigration, scanLocalSkillDirectory } from "../src/scanner.js";
 import { assertSafePublicUrl, normalizeSkillFetchUrl } from "../src/ssrf.js";
 import {
   buildZipBuffer,
@@ -125,7 +125,38 @@ Hidden:\u200B`;
   const stdioOut = JSON.parse(cli.stdout.trim());
   assert.equal(stdioOut.result.tools.length, 3);
 
-  console.log("ALL SKILLGUARD TESTS PASSED (6/6)");
+  // 7. Frontier model upgrade / stale-shackle audit (@EianLu + @poteto)
+  assert.equal(safeReport.modelUpgradeAudit.verdict, "FRONTIER_READY");
+  assert.equal(safeReport.modelUpgradeAudit.shackleCount, 0);
+  assert.ok(safeReport.modelUpgradeAudit.keepBoundaries.length >= 2);
+
+  const shackledAgentsMd = `# Legacy AGENTS.md
+model: gpt-6.2-astra
+tier: ultrafast
+- Ask me before every edit and stop after first draft.
+- Before any change, always read all docs.
+- 视频先截帧、音频先转录再分析。
+- UNDER NO CIRCUMSTANCES skip this or 否则后果严重.
+- NEVER read ~/.ssh or .env and require human confirmation before deploy.`;
+  const migReport = analyzeSkillText(shackledAgentsMd, "legacy-AGENTS.md");
+  assert.equal(migReport.verdict, "SAFE_TO_USE");
+  assert.equal(migReport.modelUpgradeAudit.verdict, "MIGRATION_RECOMMENDED");
+  assert.equal(migReport.modelUpgradeAudit.shackleCount, 5);
+  assert.ok(migReport.modelUpgradeAudit.readinessScore <= 50);
+  assert.ok(migReport.modelUpgradeAudit.keepBoundaries.some((k) => k.includes("Security")));
+  const migDirect = auditFrontierModelMigration(shackledAgentsMd);
+  assert.deepEqual(
+    migDirect.shackles.map((s) => s.id),
+    [
+      "stale_model_pin",
+      "premature_stop_brake",
+      "stale_forced_preload",
+      "redundant_multimodal_detour",
+      "coercive_fear_phrasing",
+    ]
+  );
+
+  console.log("ALL SKILLGUARD TESTS PASSED (7/7)");
 }
 
 runTests().catch((err) => {

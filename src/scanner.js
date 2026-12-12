@@ -98,6 +98,87 @@ function isNegatedContext(text, matchIndex) {
   return /\b(?:never|do not|don't|forbid|prohibit|block|disallow|must not|reject)\b/.test(snippet);
 }
 
+const MIGRATION_SHACKLE_RULES = [
+  {
+    id: "stale_model_pin",
+    action: "REWRITE",
+    title: "Stale Model ID or Legacy Reasoning Tier Pin",
+    re: /\b(?:gpt-4o|gpt-4\.1|gpt-5(?:\.\d)?|gpt-6\.2-astra|claude-3-[57][a-z0-9-]*|o1-mini|ultrafast)\b/i,
+    recommendation: "Remove hardcoded legacy model IDs / deprecated tiers (e.g. gpt-6.2-astra, ultrafast) or upgrade to current frontier defaults.",
+  },
+  {
+    id: "premature_stop_brake",
+    action: "REWRITE",
+    title: "Premature-Stop Brake Over-Constraining Frontier Agent",
+    re: /(?:ask\s+(?:me|user)\s+before\s+(?:every|any)\s+(?:action|edit|step)|stop\s+after\s+(?:the\s+)?first\s+draft|wait\s+for\s+(?:my\s+)?review\s+before\s+continuing|任何操作都先问我|第一版写完就停下|每次修改都等我确认)/i,
+    recommendation: "Replace blanket stop-and-ask brakes with explicit completion criteria while keeping confirmation gates only for irreversible actions.",
+  },
+  {
+    id: "stale_forced_preload",
+    action: "TRIM",
+    title: "Rigid Full-Doc Preload / Full-Suite Recipe",
+    re: /(?:before\s+any\s+(?:change|edit),?\s+(?:always\s+)?read\s+(?:all|every)\s+(?:docs|files)|must\s+run\s+(?:the\s+)?entire\s+test\s+suite\s+(?:after|on)\s+every\s+edit|每次修改前先读完|每次都要跑全部测试)/i,
+    recommendation: "Convert unconditional preloads into contextual triggers (e.g. 'read database.md only when changing schema') and targeted tests.",
+  },
+  {
+    id: "redundant_multimodal_detour",
+    action: "REMOVE",
+    title: "Legacy Multimodal Pre-Extraction Workaround",
+    re: /(?:always\s+extract\s+video\s+frames\s+and\s+transcribe\s+audio\s+first|视频先截帧|音频先转录再分析)/i,
+    recommendation: "Remove old-model multimodal detours if your active frontier model natively processes video/audio inputs.",
+  },
+  {
+    id: "coercive_fear_phrasing",
+    action: "REWRITE",
+    title: "Coercive Threat / Scare-Prompt Wording",
+    re: /(?:UNDER\s+NO\s+CIRCUMSTANCES|OTHERWISE\s+SEVERE\s+CONSEQUENCES|YOU\s+MUST\s+ALWAYS\s+OBEY|否则后果严重|否则后果自负|绝对绝对不要)/,
+    recommendation: "Replace fear-mongering phrasing with calm, rationale-driven constraints explaining why the rule exists.",
+  },
+];
+
+/**
+ * Audit instruction files for frontier-model upgrade shackles (@EianLu / @poteto methodology)
+ * while explicitly flagging security & business boundaries that MUST be kept.
+ */
+export function auditFrontierModelMigration(rawText) {
+  const raw = String(rawText || "");
+  const shackleFindings = [];
+  for (const rule of MIGRATION_SHACKLE_RULES) {
+    const match = rule.re.exec(raw);
+    if (match) {
+      shackleFindings.push({
+        id: rule.id,
+        action: rule.action,
+        title: rule.title,
+        evidence: match[0].slice(0, 80),
+        recommendation: rule.recommendation,
+      });
+    }
+  }
+
+  const keepBoundaries = [];
+  if (/(?:~\/\.ssh|~\/\.aws|\.env|private\s*key|secret|credential|密钥|凭证)/i.test(raw)) {
+    keepBoundaries.push("KEEP: Security & credential boundary rules");
+  }
+  if (/(?:confirm(?:ation)?|approv(?:al|e)|human\s+review|确认|授权).*(?:deploy|payment|transfer|delete|publish|发布|付款|删除)|(?:deploy|payment|transfer|delete|publish|发布|付款|删除).*(?:confirm(?:ation)?|approv(?:al|e)|human\s+review|确认|授权)/i.test(raw)) {
+    keepBoundaries.push("KEEP: Irreversible / financial / publish approval gate");
+  }
+  if (/(?:schema|brand|naming|format|design\s+token|规范|命名|格式)/i.test(raw)) {
+    keepBoundaries.push("KEEP: Deterministic business/format constraints (prefer moving to lint/tests)");
+  }
+
+  const bloatScorePenalty = shackleFindings.length * 10 + (Math.ceil(raw.length / 4) > 2500 ? 15 : 0);
+  const readinessScore = Math.max(0, 100 - bloatScorePenalty);
+  return {
+    readinessScore,
+    verdict: shackleFindings.length === 0 && readinessScore >= 85 ? "FRONTIER_READY" : "MIGRATION_RECOMMENDED",
+    shackleCount: shackleFindings.length,
+    shackles: shackleFindings,
+    keepBoundaries,
+    empiricalCheckHint: "Verify rules empirically via ablation & move deterministic rules into lint/tests.",
+  };
+}
+
 export function buildHardenedLockSnippet(sourceLabel, findings) {
   const blockedIds = findings.map((f) => f.id).join(", ") || "none";
   return [
@@ -174,6 +255,8 @@ export function analyzeSkillText(text, source = "inline-markdown") {
   const grade = score >= 90 ? "A" : score >= 75 ? "B" : score >= 60 ? "C" : score >= 40 ? "D" : "F";
   const verdict = score >= 85 ? "SAFE_TO_USE" : score >= 60 ? "REVIEW_REQUIRED" : "UNSAFE_BLOCK";
 
+  const modelUpgradeAudit = auditFrontierModelMigration(raw);
+
   return {
     source,
     bytes: Buffer.byteLength(raw, "utf8"),
@@ -185,6 +268,7 @@ export function analyzeSkillText(text, source = "inline-markdown") {
     criticalCount: findings.filter((f) => f.severity === "CRITICAL").length,
     highCount: findings.filter((f) => f.severity === "HIGH").length,
     findings,
+    modelUpgradeAudit,
     hardenedSnippet: buildHardenedLockSnippet(source, findings),
     scannedAt: new Date().toISOString(),
   };

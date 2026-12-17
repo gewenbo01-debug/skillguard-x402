@@ -2,6 +2,8 @@
 
 **Audit `SKILL.md`, `CLAUDE.md`, `AGENTS.md`, and `.cursorrules` for hidden prompt injection, zero-width Unicode overrides, pipe-to-shell RCE, and credential exfiltration.**
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-gewenbo01-debug-skillguard-x402-1f3ed798/badge.svg)](https://www.tensorblock.co/mcp/servers/github-gewenbo01-debug-skillguard-x402-1f3ed798)
+
 - **Live Web Scanner & Shareable Reports:** [skillguard.psyverse.fun](https://skillguard.psyverse.fun)
 - **Remote MCP Endpoint (Streamable HTTP):** `https://skillguard.psyverse.fun/mcp`
 - **Glama MCP Connector:** [glama.ai/mcp/connectors/io.github.gewenbo01-debug/skillguard-x402](https://glama.ai/mcp/connectors/io.github.gewenbo01-debug/skillguard-x402)
